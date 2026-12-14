@@ -9,7 +9,8 @@ Work in progress. Results will be added here as they are measured.
 ```bash
 cmake -S . -B build
 cmake --build build
-./build/dpo
+ctest --test-dir build            # unit tests (GoogleTest)
+./build/dpo stats data/spotify_songs.csv
 ```
 
 ## Data
