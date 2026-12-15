@@ -15,6 +15,7 @@ option(DPO_BUILD_TESTS "Build unit tests" ON)
 add_library(dpo_core
   src/csv.cpp
   src/catalog.cpp
+  src/recommender.cpp
 )
 target_include_directories(dpo_core PUBLIC include)
 target_compile_options(dpo_core PRIVATE -Wall -Wextra -Wpedantic)
@@ -37,6 +38,7 @@ if(DPO_BUILD_TESTS)
   add_executable(dpo_tests
     tests/test_csv.cpp
     tests/test_catalog.cpp
+    tests/test_recommender.cpp
   )
   target_link_libraries(dpo_tests PRIVATE dpo_core GTest::gtest_main)
   target_compile_definitions(dpo_tests PRIVATE DPO_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
