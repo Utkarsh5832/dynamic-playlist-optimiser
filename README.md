@@ -12,6 +12,7 @@ cmake --build build
 ctest --test-dir build            # unit tests (GoogleTest)
 ./build/dpo stats data/spotify_songs.csv
 ./build/dpo recommend data/spotify_songs.csv 5sICkBXVmaCQk5aISGR3x1 10
+./build/dpo recommend data/spotify_songs.csv 5sICkBXVmaCQk5aISGR3x1 10 --neighbours 0 --artist-weight 0   # audio only
 ```
 
 ## Data
@@ -31,10 +32,31 @@ pip install -r requirements.txt
 python eval/evaluate.py --split val
 ```
 
-Validation results, k = 10, 219 users:
+Validation results, k = 10, 219 users (`results/val_k10.csv`):
 
 | Method | P@10 | R@10 | NDCG@10 | Hit@10 |
 | --- | --- | --- | --- | --- |
 | Random | 0.0000 | 0.0000 | 0.0000 | 0.000 |
 | Popularity | 0.0059 | 0.0033 | 0.0055 | 0.023 |
-| Content (cosine) | 0.0146 | 0.0100 | 0.0157 | 0.119 |
+| Artist only | 0.1461 | 0.1187 | 0.1609 | 0.489 |
+| Content: mean profile | 0.0146 | 0.0100 | 0.0157 | 0.119 |
+| Content: kNN over seeds | 0.0169 | 0.0121 | 0.0211 | 0.128 |
+| Hybrid: mean profile + artist | 0.1434 | 0.1173 | 0.1682 | 0.466 |
+| **Hybrid: kNN over seeds + artist** (default) | **0.1502** | **0.1236** | **0.1750** | **0.498** |
+
+## Model
+
+For seed songs S and a candidate song c:
+
+```
+score(c) = sim(c, S) + w * (fraction of S by c's artist)
+sim(c, S) = mean of the m largest cosines between c and individual seeds
+```
+
+Features are min-max scaled (1st to 99th percentile) and centred on the catalog mean before cosine. Other versions of a song (same name and artist under a different `track_id`) are skipped. Defaults are m = 20 and w = 20, chosen on the validation split; NDCG is flat for w between 20 and 50.
+
+Findings from the ablation:
+
+- Audio features alone are a weak signal (NDCG 0.016). Comparing a candidate against each seed instead of one averaged profile raises it by a third, because a playlist often mixes several styles and their average describes none of them.
+- Artist overlap is the strongest single signal. The hybrid improves on it by 9% NDCG, mainly by ordering a seed artist's songs by how close they sound to the playlist, and by filling the list sensibly once those run out.
+- Blending in popularity lowered NDCG at every weight tried (0.05 to 0.3), so it is not used.

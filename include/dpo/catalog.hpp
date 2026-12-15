@@ -34,6 +34,8 @@ public:
     const std::unordered_map<std::string, std::vector<std::size_t>>& playlists() const { return playlists_; }
     const FeatureScaler& scaler() const { return scaler_; }
 
+    std::size_t artist_count() const { return artist_count_; }
+
     std::size_t rows_read() const { return rows_read_; }
     std::size_t rows_skipped() const { return rows_skipped_; }
 
@@ -42,6 +44,7 @@ private:
     std::unordered_map<std::string, std::size_t> index_;  // track_id -> position in songs_
     std::unordered_map<std::string, std::vector<std::size_t>> playlists_;
     FeatureScaler scaler_;
+    std::size_t artist_count_ = 0;
     std::size_t rows_read_ = 0;
     std::size_t rows_skipped_ = 0;
 };

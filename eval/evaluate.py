@@ -47,9 +47,9 @@ def build_queries(df: pd.DataFrame, seed: int) -> list[dict]:
     return queries
 
 
-def run_model(binary: Path, data: Path, queries: list[dict], k: int) -> dict[str, list[str]]:
+def run_model(binary: Path, data: Path, queries: list[dict], k: int, options: list[str]) -> dict[str, list[str]]:
     stdin = "".join(f"{q['playlist_id']}\t{','.join(q['seeds'])}\n" for q in queries)
-    out = subprocess.run([str(binary), "batch", str(data), str(k)], input=stdin,
+    out = subprocess.run([str(binary), "batch", str(data), str(k), *options], input=stdin,
                          capture_output=True, text=True, check=True).stdout
     recs = {}
     for line in out.splitlines():
@@ -64,6 +64,35 @@ def run_popularity(tracks: pd.DataFrame, queries: list[dict], k: int) -> dict[st
     for q in queries:
         seeds = set(q["seeds"])
         recs[q["playlist_id"]] = [t for t in ranked[: k + len(seeds)] if t not in seeds][:k]
+    return recs
+
+
+def run_artist(tracks: pd.DataFrame, queries: list[dict], k: int) -> dict[str, list[str]]:
+    """Songs by the seeds' artists, most frequent artist first, popularity as tie-break.
+
+    Skips seeds and repeated versions (same name and artist) like the hybrid model.
+    """
+    ranked = tracks.sort_values(["track_popularity", "track_id"], ascending=[False, True])
+    by_artist = {artist: group for artist, group in ranked.groupby("track_artist", sort=False)}
+    artist_of = dict(zip(tracks["track_id"], tracks["track_artist"]))
+    title_of = dict(zip(tracks["track_id"], zip(tracks["track_name"], tracks["track_artist"])))
+    popular = ranked["track_id"].tolist()
+    recs = {}
+    for q in queries:
+        counts = pd.Series([artist_of[t] for t in q["seeds"]]).value_counts()
+        # Stable order: share desc, then the artist's top popularity via `ranked` order.
+        candidates = [t for artist in counts.index for t in by_artist[artist]["track_id"]]
+        candidates.sort(key=lambda t: -counts[artist_of[t]])  # sort is stable
+        seen = {title_of[t] for t in q["seeds"]}
+        picks = []
+        for t in candidates + popular:
+            if len(picks) == k:
+                break
+            if title_of[t] in seen:
+                continue
+            seen.add(title_of[t])
+            picks.append(t)
+        recs[q["playlist_id"]] = picks
     return recs
 
 
@@ -110,10 +139,17 @@ def main() -> int:
     queries = [q for q in build_queries(df, args.seed) if args.split == "all" or q["split"] == args.split]
     print(f"split={args.split}  users={len(queries)}  k={args.k}  seed={args.seed}", file=sys.stderr)
 
+    def model(*options: str) -> dict[str, list[str]]:
+        return run_model(args.binary, args.data, queries, args.k, list(options))
+
     methods = {
         "random": run_random(tracks, queries, args.k, args.seed),
         "popularity": run_popularity(tracks, queries, args.k),
-        "content (cosine)": run_model(args.binary, args.data, queries, args.k),
+        "artist only": run_artist(tracks, queries, args.k),
+        "content: mean profile": model("--neighbours", "0", "--artist-weight", "0", "--no-dedupe"),
+        "content: kNN seeds": model("--artist-weight", "0"),
+        "hybrid: mean profile + artist": model("--neighbours", "0"),
+        "hybrid: kNN seeds + artist": model(),
     }
     table = pd.DataFrame({name: score(queries, recs, args.k) for name, recs in methods.items()}).T
     print(table.round(4).to_string())

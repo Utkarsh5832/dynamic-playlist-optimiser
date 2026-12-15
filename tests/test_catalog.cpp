@@ -57,3 +57,16 @@ TEST(FeatureScaler, ClampsOutsideFittedRange) {
     EXPECT_DOUBLE_EQ(s.apply(0, 5.0), 0.0);
     EXPECT_DOUBLE_EQ(s.apply(0, 99.0), 1.0);
 }
+
+TEST(Catalog, GroupsArtistsAndTitles) {
+    const auto cat = dpo::Catalog::load_csv(std::string(DPO_TEST_DATA) + "/hybrid.csv");
+    const auto& s2 = cat.at(*cat.find("s2"));
+    const auto& s2b = cat.at(*cat.find("s2b"));
+    const auto& r3 = cat.at(*cat.find("r3"));
+    const auto& x1 = cat.at(*cat.find("x1"));
+    EXPECT_EQ(s2.title_id, s2b.title_id);  // same name and artist, different track_id
+    EXPECT_NE(s2.title_id, r3.title_id);
+    EXPECT_EQ(s2.artist_id, r3.artist_id);
+    EXPECT_NE(s2.artist_id, x1.artist_id);
+    EXPECT_EQ(cat.artist_count(), 3u);
+}

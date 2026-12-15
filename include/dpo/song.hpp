@@ -21,6 +21,8 @@ struct Song {
     int popularity = 0;  // 0..100
     int key = 0;         // pitch class 0..11
     int mode = 0;        // 1 = major, 0 = minor
+    std::size_t artist_id = 0;  // dense id; equal ids mean the same artist
+    std::size_t title_id = 0;   // dense id of (name, artist); equal ids mean the same song
     FeatureVector raw{};   // values as in the dataset
     FeatureVector norm{};  // scaled to [0, 1] by FeatureScaler
 };
