@@ -11,6 +11,7 @@ cmake -S . -B build
 cmake --build build
 ctest --test-dir build            # unit tests (GoogleTest)
 ./build/dpo stats data/spotify_songs.csv
+./build/dpo recommend data/spotify_songs.csv 5sICkBXVmaCQk5aISGR3x1 10
 ```
 
 ## Data
