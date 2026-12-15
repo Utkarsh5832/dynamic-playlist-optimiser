@@ -21,3 +21,20 @@ ctest --test-dir build            # unit tests (GoogleTest)
 ```
 
 Downloads `spotify_songs.csv` (TidyTuesday, 21 Jan 2020) into `data/` and verifies its checksum.
+
+## Evaluation
+
+Each playlist with 20+ tracks acts as a user: 80% of its tracks are the seeds and 20% are held out. Playlists are split into validation (tuning) and test (reported once at the end) sets.
+
+```bash
+pip install -r requirements.txt
+python eval/evaluate.py --split val
+```
+
+Validation results, k = 10, 219 users:
+
+| Method | P@10 | R@10 | NDCG@10 | Hit@10 |
+| --- | --- | --- | --- | --- |
+| Random | 0.0000 | 0.0000 | 0.0000 | 0.000 |
+| Popularity | 0.0059 | 0.0033 | 0.0055 | 0.023 |
+| Content (cosine) | 0.0146 | 0.0100 | 0.0157 | 0.119 |
