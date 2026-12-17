@@ -64,6 +64,7 @@ int main(int argc, char** argv) {
     std::vector<std::unique_ptr<dpo::Ranker>> rankers;
     rankers.push_back(std::make_unique<dpo::ResortRanker>());
     rankers.push_back(std::make_unique<dpo::SetRanker>());
+    rankers.push_back(std::make_unique<dpo::IndexedHeapRanker>());
 
     std::size_t checksum = 0;
     std::printf("ranker,n,updates_per_event,us_per_event\n");

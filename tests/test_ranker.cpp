@@ -26,7 +26,7 @@ protected:
 };
 
 // Every Ranker implementation is added here and must pass the same tests.
-using Rankers = ::testing::Types<dpo::ResortRanker, dpo::SetRanker>;
+using Rankers = ::testing::Types<dpo::ResortRanker, dpo::SetRanker, dpo::IndexedHeapRanker>;
 TYPED_TEST_SUITE(RankerTest, Rankers);
 
 TYPED_TEST(RankerTest, EmptyHasNoTop) {

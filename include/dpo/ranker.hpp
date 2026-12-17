@@ -65,5 +65,25 @@ inline bool ranks_above(double score_a, std::size_t a, double score_b, std::size
     if (score_a != score_b) return score_a > score_b;
     return a < b;
 }
+// Array max-heap of item ids plus pos_[item] = index of item in heap_.
+// update O(log n), top O(k log k).
+class IndexedHeapRanker : public Ranker {
+public:
+    void build(const std::vector<double>& scores) override;
+    void update(std::size_t item, double score) override;
+    std::vector<std::size_t> top(std::size_t k) const override;
+    std::size_t size() const override { return scores_.size(); }
+    double score(std::size_t item) const override { return scores_.at(item); }
+    const char* name() const override { return "indexed heap"; }
 
+private:
+    bool above(std::size_t i, std::size_t j) const;  // heap slot i ranks above slot j
+    void swap_slots(std::size_t i, std::size_t j);   // swap AND fix pos_
+    void sift_up(std::size_t i);
+    void sift_down(std::size_t i);
+
+    std::vector<double> scores_;      // scores_[item]
+    std::vector<std::size_t> heap_;   // heap_[slot] = item
+    std::vector<std::size_t> pos_;    // pos_[item] = slot
+};
 }  // namespace dpo
