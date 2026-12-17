@@ -16,6 +16,7 @@ add_library(dpo_core
   src/csv.cpp
   src/catalog.cpp
   src/recommender.cpp
+  src/ranker.cpp
 )
 target_include_directories(dpo_core PUBLIC include)
 target_compile_options(dpo_core PRIVATE -Wall -Wextra -Wpedantic)
@@ -23,6 +24,10 @@ target_compile_options(dpo_core PRIVATE -Wall -Wextra -Wpedantic)
 add_executable(dpo src/main.cpp)
 target_link_libraries(dpo PRIVATE dpo_core)
 target_compile_options(dpo PRIVATE -Wall -Wextra -Wpedantic)
+
+add_executable(dpo_bench bench/bench_ranker.cpp)
+target_link_libraries(dpo_bench PRIVATE dpo_core)
+target_compile_options(dpo_bench PRIVATE -Wall -Wextra -Wpedantic)
 
 if(DPO_BUILD_TESTS)
   include(FetchContent)
@@ -39,6 +44,7 @@ if(DPO_BUILD_TESTS)
     tests/test_csv.cpp
     tests/test_catalog.cpp
     tests/test_recommender.cpp
+    tests/test_ranker.cpp
   )
   target_link_libraries(dpo_tests PRIVATE dpo_core GTest::gtest_main)
   target_compile_definitions(dpo_tests PRIVATE DPO_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
