@@ -10,6 +10,7 @@ Work in progress. Results will be added here as they are measured.
 cmake -S . -B build
 cmake --build build
 ctest --test-dir build            # unit tests (GoogleTest)
+./build/dpo_bench                 # ranking data structure benchmark (CSV)
 ./build/dpo stats data/spotify_songs.csv
 ./build/dpo recommend data/spotify_songs.csv 5sICkBXVmaCQk5aISGR3x1 10
 ./build/dpo recommend data/spotify_songs.csv 5sICkBXVmaCQk5aISGR3x1 10 --neighbours 0 --artist-weight 0   # audio only
