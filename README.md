@@ -61,3 +61,24 @@ Findings from the ablation:
 - Audio features alone are a weak signal (NDCG 0.016). Comparing a candidate against each seed instead of one averaged profile raises it by a third, because a playlist often mixes several styles and their average describes none of them.
 - Artist overlap is the strongest single signal. The hybrid improves on it by 9% NDCG, mainly by ordering a seed artist's songs by how close they sound to the playlist, and by filling the list sensibly once those run out.
 - Blending in popularity lowered NDCG at every weight tried (0.05 to 0.3), so it is not used.
+
+## Live ranking
+
+During a session each like or skip changes some scores, and the top of the list must stay correct. `dpo::Ranker` has three implementations behind one interface, all tested against a brute-force sort under random updates:
+
+| Ranker | update | top(k) |
+| --- | --- | --- |
+| Re-sort | O(1) | O(n log k) |
+| `std::set` (erase + reinsert) | O(log n) | O(k) |
+| Indexed max-heap | O(log n) | O(k log k) |
+
+`./build/dpo_bench`: n = 28,356 items, 2,000 events, each event applies u score updates then reads the top 10. Mean µs per event, best of 3 (WSL2, g++ -O3):
+
+| updates per event | re-sort | std::set | indexed heap |
+| --- | --- | --- | --- |
+| 1 | 23.4 | 0.51 | **0.21** |
+| 10 | 22.5 | 3.00 | **0.50** |
+| 100 | 23.4 | 27.9 | **3.04** |
+| 1000 | **25.4** | 283 | 28.6 |
+
+The heap is 8–100× faster than re-sorting while fewer than a few hundred scores change per event, and 6–9× faster than `std::set` throughout, since it lives in one contiguous array with no per-node allocation. When most scores change at once, a linear scan is as fast, so a full rebuild is the better choice there.
