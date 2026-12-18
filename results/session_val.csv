@@ -1,0 +1,16 @@
+seeds,method,completion,p50_us,p99_us
+1,popularity,0.0178,,
+1,static (no feedback),0.1299,0.5,1.4
+1,feedback: artist re-weighting,0.1427,0.5,1.6
+1,feedback: artist + neighbour lift,0.1459,0.5,14.8
+1,feedback: full re-score,0.1473,0.4,3717.0
+2,popularity,0.0174,,
+2,static (no feedback),0.1605,0.4,0.7
+2,feedback: artist re-weighting,0.1733,0.4,2.2
+2,feedback: artist + neighbour lift,0.1795,0.4,15.8
+2,feedback: full re-score,0.1817,0.5,4567.8
+5,popularity,0.0169,,
+5,static (no feedback),0.2269,0.4,0.8
+5,feedback: artist re-weighting,0.232,0.4,4.3
+5,feedback: artist + neighbour lift,0.2281,0.5,21.0
+5,feedback: full re-score,0.2368,0.5,5434.8

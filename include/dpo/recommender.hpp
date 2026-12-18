@@ -38,6 +38,13 @@ public:
     // then O(n log k) to select (O(n log n) when deduplicating).
     std::vector<Recommendation> recommend(const std::vector<std::size_t>& seeds, std::size_t k) const;
 
+    // score(c) for every song c, seeds included. O(n * s * d).
+    std::vector<double> scores(const std::vector<std::size_t>& seeds) const;
+
+    // Cosine of the centred feature vectors of songs a and b. O(d).
+    double similarity(std::size_t a, std::size_t b) const;
+
+    const Catalog& catalog() const { return catalog_; }
     const RecommendOptions& options() const { return options_; }
 
 private:

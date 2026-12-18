@@ -17,6 +17,7 @@ add_library(dpo_core
   src/catalog.cpp
   src/recommender.cpp
   src/ranker.cpp
+  src/session.cpp
 )
 target_include_directories(dpo_core PUBLIC include)
 target_compile_options(dpo_core PRIVATE -Wall -Wextra -Wpedantic)
@@ -45,6 +46,7 @@ if(DPO_BUILD_TESTS)
     tests/test_catalog.cpp
     tests/test_recommender.cpp
     tests/test_ranker.cpp
+    tests/test_session.cpp
   )
   target_link_libraries(dpo_tests PRIVATE dpo_core GTest::gtest_main)
   target_compile_definitions(dpo_tests PRIVATE DPO_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")

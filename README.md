@@ -72,7 +72,7 @@ During a session each like or skip changes some scores, and the top of the list 
 | `std::set` (erase + reinsert) | O(log n) | O(k) |
 | Indexed max-heap | O(log n) | O(k log k) |
 
-`./build/dpo_bench`: n = 28,356 items, 2,000 events, each event applies u score updates then reads the top 10. Mean µs per event, best of 3 (WSL2, g++ -O3):
+`./build/dpo_bench`: n = 28,356 items, 2,000 events, each event applies u score updates then reads the top 10. Mean µs per event, best of 3:
 
 | updates per event | re-sort | std::set | indexed heap |
 | --- | --- | --- | --- |
@@ -82,3 +82,27 @@ During a session each like or skip changes some scores, and the top of the list 
 | 1000 | **25.4** | 283 | 28.6 |
 
 The heap is 8–100× faster than re-sorting while fewer than a few hundred scores change per event, and 6–9× faster than `std::set` throughout, since it lives in one contiguous array with no per-node allocation. When most scores change at once, a linear scan is as fast, so a full rebuild is the better choice there.
+
+## Listening sessions
+
+`eval/simulate.py` replays each validation playlist as a listener. A session starts from 1, 2 or 5 seed songs drawn from the playlist and plays 20 recommendations one at a time. A song counts as completed if its title is in the playlist and as skipped otherwise, and the engine sees each reaction before choosing the next song (`dpo session`, built on the indexed heap):
+
+- **Like:** the artist bonus is re-weighted exactly as if the liked song were a seed, and its 500 nearest neighbours by audio are lifted by 0.5 × similarity. That is about 500 heap updates instead of re-scoring all songs.
+- **Skip:** the song is removed. Also lowering its neighbours hurt (1 seed: 14.6% → 12.8% at weight 0.2, 12.5% at 0.5), because a song missing from a playlist is weak evidence of dislike.
+
+```bash
+python eval/simulate.py --split val
+```
+
+Completion rate over 20 songs, 219 validation sessions (`results/session_val.csv`). Latency is per reaction (update + next pick), with neighbour lists cached:
+
+| Seeds | Popularity | No feedback | Artist re-weighting | **+ neighbour lift** | Full re-score |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 1.8% | 13.0% | 14.3% | **14.6%** | 14.7% |
+| 2 | 1.7% | 16.1% | 17.3% | **18.0%** | 18.2% |
+| 5 | 1.7% | 22.7% | 23.2% | **22.8%** | 23.7% |
+| p99 latency (1 seed) | | 1.4 µs | 1.6 µs | **15 µs** | 3.7 ms |
+
+Feedback matters most when little is known about the listener: with 1 or 2 seeds it lifts completion by 12%, and the incremental update recovers about 90% of the gain of full re-scoring at about 250× lower p99 latency. With 5 seeds the static list is already good, and feedback adds little.
+
+All timings in this README were measured on an Intel Core i7-13650HX, WSL2 Ubuntu, g++ 15.2 (Release build), and vary by a few µs between runs. Quality metrics are deterministic.

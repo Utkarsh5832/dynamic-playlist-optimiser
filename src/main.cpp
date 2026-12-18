@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <exception>
 #include <iostream>
@@ -7,6 +9,7 @@
 
 #include "dpo/catalog.hpp"
 #include "dpo/recommender.hpp"
+#include "dpo/session.hpp"
 
 namespace {
 
@@ -15,11 +18,21 @@ void print_usage() {
               << "  dpo stats <songs.csv>\n"
               << "  dpo recommend <songs.csv> <track_id>[,<track_id>...] [k=10] [options]\n"
               << "  dpo batch <songs.csv> [k=10] [options]\n"
-              << "      stdin: query_id<TAB>id,id,...   stdout: query_id<TAB>id,id,...\n"
+              << "      stdin:  query_id<TAB>id,id,...\n"
+              << "      stdout: query_id<TAB>id,id,...\n"
+              << "  dpo session <songs.csv> [length=20] [options]\n"
+              << "      stdin:  query_id<TAB>seed,ids<TAB>liked,ids   (a played song is liked if its title is listed)\n"
+              << "      stdout: query_id<TAB>played,ids<TAB>1,0,...    stderr: completion rate and latency\n"
               << "options:\n"
-              << "  --neighbours N      similarity = mean of top-N seed cosines; 0 = mean profile (default 20)\n"
-              << "  --artist-weight W   bonus per share of seeds by the same artist (default 20)\n"
-              << "  --no-dedupe         allow several versions of the same song\n";
+              << "  --neighbours N        similarity = mean of top-N seed cosines; 0 = mean profile (default 20)\n"
+              << "  --artist-weight W     bonus per share of seeds by the same artist (default 20)\n"
+              << "  --no-dedupe           allow several versions of the same song\n"
+              << "  --no-feedback         session ignores reactions\n"
+              << "  --like-weight W       neighbour lift per like (default 0.5)\n"
+              << "  --like-neighbours K   songs lifted per like (default 500)\n"
+              << "  --skip-weight W       neighbour drop per skip (default 0)\n"
+              << "  --rebuild             on a like, re-score all songs instead of updating incrementally\n"
+              << "  --warm                fill the neighbour cache before timing (as a precomputed index would)\n";
 }
 
 int cmd_stats(const std::string& path) {
@@ -96,12 +109,84 @@ int cmd_batch(const std::string& path, std::size_t k, const dpo::RecommendOption
     return 0;
 }
 
-// Splits argv into positional arguments and recommender options.
+// Replays one listening session per input line: the session plays `length`
+// songs; each is liked if its title is in the listener's liked list.
+int cmd_session(const std::string& path, std::size_t length, const dpo::RecommendOptions& options,
+                const dpo::SessionOptions& session_options, std::size_t like_neighbours, bool warm) {
+    const dpo::Catalog cat = dpo::Catalog::load_csv(path);
+    const dpo::Recommender recommender(cat, options);
+    dpo::NeighbourIndex neighbours(recommender, like_neighbours);
+    std::vector<double> latency_us;  // react() + next() per reaction
+    std::size_t likes = 0, played_total = 0;
+
+    std::vector<std::string> lines;
+    for (std::string line; std::getline(std::cin, line);) lines.push_back(line);
+
+    // With `warm`, a first untimed pass fills the neighbour cache, as a
+    // precomputed index would; results and latencies come from the second pass.
+    for (int pass = warm ? 0 : 1; pass < 2; ++pass) {
+        const bool record = pass == 1;
+        for (const auto& line : lines) {
+            const auto fields = split(line, '\t');
+            if (fields.size() != 3) continue;
+            std::vector<std::size_t> seeds;
+            for (const auto& id : split(fields[1], ','))
+                if (const auto index = cat.find(id)) seeds.push_back(*index);
+            std::vector<bool> liked_title(cat.size(), false);
+            for (const auto& id : split(fields[2], ','))
+                if (const auto index = cat.find(id)) liked_title[cat.at(*index).title_id] = true;
+
+            dpo::Session session(recommender, neighbours, seeds, session_options);
+            std::string played, outcomes;
+            std::size_t song = session.next();
+            for (std::size_t step = 0; step < length && song != cat.size(); ++step) {
+                const bool liked = liked_title[cat.at(song).title_id];
+                played += (step ? "," : "") + cat.at(song).id;
+                outcomes += std::string(step ? "," : "") + (liked ? "1" : "0");
+
+                const auto start = std::chrono::steady_clock::now();
+                session.react(song, liked);
+                song = session.next();
+                const std::chrono::duration<double, std::micro> took = std::chrono::steady_clock::now() - start;
+                if (record) {
+                    latency_us.push_back(took.count());
+                    likes += liked;
+                    ++played_total;
+                }
+            }
+            if (record) std::cout << fields[0] << '\t' << played << '\t' << outcomes << '\n';
+        }
+    }
+
+    if (!latency_us.empty()) {
+        std::sort(latency_us.begin(), latency_us.end());
+        auto pct = [&](double q) { return latency_us[static_cast<std::size_t>(q * static_cast<double>(latency_us.size() - 1))]; };
+        std::fprintf(stderr, "reactions %zu  completion %.4f  latency_us p50 %.1f  p99 %.1f  max %.1f\n",
+                     latency_us.size(), static_cast<double>(likes) / static_cast<double>(played_total), pct(0.5),
+                     pct(0.99), latency_us.back());
+    }
+    return 0;
+}
+
+// Splits argv into positional arguments and options.
 // Returns false on an unknown or incomplete option.
-bool parse_args(int argc, char** argv, std::vector<std::string>& positional, dpo::RecommendOptions& options) {
+bool parse_args(int argc, char** argv, std::vector<std::string>& positional, dpo::RecommendOptions& options,
+                dpo::SessionOptions& session_options, std::size_t& like_neighbours, bool& warm) {
     for (int i = 2; i < argc; ++i) {
         const std::string arg = argv[i];
-        if (arg == "--no-dedupe") {
+        if (arg == "--warm") {
+            warm = true;
+        } else if (arg == "--rebuild") {
+            session_options.rebuild = true;
+        } else if (arg == "--no-feedback") {
+            session_options.feedback = false;
+        } else if (arg == "--like-weight" && i + 1 < argc) {
+            session_options.like_weight = std::stod(argv[++i]);
+        } else if (arg == "--like-neighbours" && i + 1 < argc) {
+            like_neighbours = std::stoul(argv[++i]);
+        } else if (arg == "--skip-weight" && i + 1 < argc) {
+            session_options.skip_weight = std::stod(argv[++i]);
+        } else if (arg == "--no-dedupe") {
             options.dedupe = false;
         } else if (arg == "--neighbours" && i + 1 < argc) {
             options.neighbours = std::stoul(argv[++i]);
@@ -127,7 +212,10 @@ int main(int argc, char** argv) {
     try {
         std::vector<std::string> pos;
         dpo::RecommendOptions options;
-        if (!parse_args(argc, argv, pos, options)) {
+        dpo::SessionOptions session_options;
+        std::size_t like_neighbours = 500;
+        bool warm = false;
+        if (!parse_args(argc, argv, pos, options, session_options, like_neighbours, warm)) {
             print_usage();
             return 2;
         }
@@ -139,6 +227,10 @@ int main(int argc, char** argv) {
         if (command == "batch" && (pos.size() == 1 || pos.size() == 2)) {
             const std::size_t k = pos.size() == 2 ? std::stoul(pos[1]) : 10;
             return cmd_batch(pos[0], k, options);
+        }
+        if (command == "session" && (pos.size() == 1 || pos.size() == 2)) {
+            const std::size_t length = pos.size() == 2 ? std::stoul(pos[1]) : 20;
+            return cmd_session(pos[0], length, options, session_options, like_neighbours, warm);
         }
     } catch (const std::exception& e) {
         std::cerr << "error: " << e.what() << "\n";
