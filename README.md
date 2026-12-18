@@ -76,12 +76,12 @@ During a session each like or skip changes some scores, and the top of the list 
 
 | updates per event | re-sort | std::set | indexed heap |
 | --- | --- | --- | --- |
-| 1 | 23.4 | 0.51 | **0.21** |
-| 10 | 22.5 | 3.00 | **0.50** |
-| 100 | 23.4 | 27.9 | **3.04** |
-| 1000 | **25.4** | 283 | 28.6 |
+| 1 | 23.39 | 0.54 | **0.34** |
+| 10 | 25.79 | 2.88 | **0.47** |
+| 100 | 23.12 | 27.53 | **2.93** |
+| 1000 | **25.23** | 276.49 | 27.56 |
 
-The heap is 8–100× faster than re-sorting while fewer than a few hundred scores change per event, and 6–9× faster than `std::set` throughout, since it lives in one contiguous array with no per-node allocation. When most scores change at once, a linear scan is as fast, so a full rebuild is the better choice there.
+The heap is 8–70× faster than re-sorting while up to a few hundred scores change per event, and 1.6–10× faster than `std::set` (more as updates grow), since it lives in one contiguous array with no per-node allocation. When most scores change at once, a linear scan is as fast, so a full rebuild is the better choice there.
 
 ## Listening sessions
 
