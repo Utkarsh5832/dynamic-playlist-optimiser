@@ -72,7 +72,7 @@ During a session each like or skip changes some scores, and the top of the list 
 | `std::set` (erase + reinsert) | O(log n) | O(k) |
 | Indexed max-heap | O(log n) | O(k log k) |
 
-`./build/dpo_bench`: n = 28,356 items, 2,000 events, each event applies u score updates then reads the top 10. Mean µs per event, best of 3 (WSL2, g++ -O3):
+`./build/dpo_bench`: n = 28,356 items, 2,000 events, each event applies u score updates then reads the top 10. Mean µs per event, best of 3:
 
 | updates per event | re-sort | std::set | indexed heap |
 | --- | --- | --- | --- |
@@ -101,6 +101,8 @@ Completion rate over 20 songs, 219 validation sessions (`results/session_val.csv
 | 1 | 1.8% | 13.0% | 14.3% | **14.6%** | 14.7% |
 | 2 | 1.7% | 16.1% | 17.3% | **18.0%** | 18.2% |
 | 5 | 1.7% | 22.7% | 23.2% | **22.8%** | 23.7% |
-| p99 latency (1 seed) | | 1.3 µs | 2.8 µs | **19 µs** | 4.7 ms |
+| p99 latency (1 seed) | | 1.4 µs | 1.6 µs | **15 µs** | 3.7 ms |
 
-Feedback matters most when little is known about the listener: with 1 or 2 seeds it lifts completion by 12%, and the incremental update recovers about 90% of the gain of full re-scoring at over 200× lower p99 latency. With 5 seeds the static list is already good, and feedback adds little. Latencies vary by a few µs between runs.
+Feedback matters most when little is known about the listener: with 1 or 2 seeds it lifts completion by 12%, and the incremental update recovers about 90% of the gain of full re-scoring at about 250× lower p99 latency. With 5 seeds the static list is already good, and feedback adds little.
+
+All timings in this README were measured on an Intel Core i7-13650HX, WSL2 Ubuntu, g++ 15.2 (Release build), and vary by a few µs between runs. Quality metrics are deterministic.
