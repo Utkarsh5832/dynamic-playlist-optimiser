@@ -88,7 +88,7 @@ The heap is 8–100× faster than re-sorting while fewer than a few hundred scor
 `eval/simulate.py` replays each validation playlist as a listener. A session starts from 1, 2 or 5 seed songs drawn from the playlist and plays 20 recommendations one at a time. A song counts as completed if its title is in the playlist and as skipped otherwise, and the engine sees each reaction before choosing the next song (`dpo session`, built on the indexed heap):
 
 - **Like:** the artist bonus is re-weighted exactly as if the liked song were a seed, and its 500 nearest neighbours by audio are lifted by 0.5 × similarity. That is about 500 heap updates instead of re-scoring all songs.
-- **Skip:** the song is removed. Lowering its neighbours as well reduced completion in every setting tried, because a song missing from a playlist is weak evidence of dislike.
+- **Skip:** the song is removed. Also lowering its neighbours hurt (1 seed: 14.6% → 12.8% at weight 0.2, 12.5% at 0.5), because a song missing from a playlist is weak evidence of dislike.
 
 ```bash
 python eval/simulate.py --split val
@@ -101,6 +101,6 @@ Completion rate over 20 songs, 219 validation sessions (`results/session_val.csv
 | 1 | 1.8% | 13.0% | 14.3% | **14.6%** | 14.7% |
 | 2 | 1.7% | 16.1% | 17.3% | **18.0%** | 18.2% |
 | 5 | 1.7% | 22.7% | 23.2% | **22.8%** | 23.7% |
-| p99 latency | | 1.3 µs | 1.9 µs | **34 µs** | 4.6 ms |
+| p99 latency (1 seed) | | 1.3 µs | 2.8 µs | **19 µs** | 4.7 ms |
 
-Feedback matters most when little is known about the listener: with 1 or 2 seeds it lifts completion by 12%, and the incremental update recovers about 90% of the gain of full re-scoring at about 1/140 of its p99 latency. With 5 seeds the static list is already good, and feedback adds little.
+Feedback matters most when little is known about the listener: with 1 or 2 seeds it lifts completion by 12%, and the incremental update recovers about 90% of the gain of full re-scoring at over 200× lower p99 latency. With 5 seeds the static list is already good, and feedback adds little. Latencies vary by a few µs between runs.
