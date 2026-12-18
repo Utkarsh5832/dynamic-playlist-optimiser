@@ -82,3 +82,25 @@ During a session each like or skip changes some scores, and the top of the list 
 | 1000 | **25.4** | 283 | 28.6 |
 
 The heap is 8–100× faster than re-sorting while fewer than a few hundred scores change per event, and 6–9× faster than `std::set` throughout, since it lives in one contiguous array with no per-node allocation. When most scores change at once, a linear scan is as fast, so a full rebuild is the better choice there.
+
+## Listening sessions
+
+`eval/simulate.py` replays each validation playlist as a listener. A session starts from 1, 2 or 5 seed songs drawn from the playlist and plays 20 recommendations one at a time. A song counts as completed if its title is in the playlist and as skipped otherwise, and the engine sees each reaction before choosing the next song (`dpo session`, built on the indexed heap):
+
+- **Like:** the artist bonus is re-weighted exactly as if the liked song were a seed, and its 500 nearest neighbours by audio are lifted by 0.5 × similarity. That is about 500 heap updates instead of re-scoring all songs.
+- **Skip:** the song is removed. Lowering its neighbours as well reduced completion in every setting tried, because a song missing from a playlist is weak evidence of dislike.
+
+```bash
+python eval/simulate.py --split val
+```
+
+Completion rate over 20 songs, 219 validation sessions (`results/session_val.csv`). Latency is per reaction (update + next pick), with neighbour lists cached:
+
+| Seeds | Popularity | No feedback | Artist re-weighting | **+ neighbour lift** | Full re-score |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 1.8% | 13.0% | 14.3% | **14.6%** | 14.7% |
+| 2 | 1.7% | 16.1% | 17.3% | **18.0%** | 18.2% |
+| 5 | 1.7% | 22.7% | 23.2% | **22.8%** | 23.7% |
+| p99 latency | | 1.3 µs | 1.9 µs | **34 µs** | 4.6 ms |
+
+Feedback matters most when little is known about the listener: with 1 or 2 seeds it lifts completion by 12%, and the incremental update recovers about 90% of the gain of full re-scoring at about 1/140 of its p99 latency. With 5 seeds the static list is already good, and feedback adds little.

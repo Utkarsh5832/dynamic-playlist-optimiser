@@ -91,25 +91,29 @@ std::vector<double> Recommender::similarities(const std::vector<std::size_t>& se
     return sim;
 }
 
-std::vector<Recommendation> Recommender::recommend(const std::vector<std::size_t>& seeds,
-                                                   std::size_t k) const {
-    const std::vector<double> sim = similarities(seeds);
+double Recommender::similarity(std::size_t a, std::size_t b) const { return dot(unit_.at(a), unit_.at(b)); }
+
+std::vector<double> Recommender::scores(const std::vector<std::size_t>& seeds) const {
+    std::vector<double> score = similarities(seeds);
+    if (options_.artist_weight == 0.0 || seeds.empty()) return score;
 
     std::unordered_map<std::size_t, double> artist_share;  // artist_id -> fraction of seeds
     for (std::size_t i : seeds) artist_share[catalog_.at(i).artist_id] += 1.0 / static_cast<double>(seeds.size());
+    for (std::size_t i = 0; i < score.size(); ++i) {
+        const auto it = artist_share.find(catalog_.at(i).artist_id);
+        if (it != artist_share.end()) score[i] += options_.artist_weight * it->second;
+    }
+    return score;
+}
 
+std::vector<Recommendation> Recommender::recommend(const std::vector<std::size_t>& seeds,
+                                                   std::size_t k) const {
+    const std::vector<double> score = scores(seeds);
     const std::unordered_set<std::size_t> seed_set(seeds.begin(), seeds.end());
     std::vector<Recommendation> scored;
     scored.reserve(catalog_.size());
-    for (std::size_t i = 0; i < catalog_.size(); ++i) {
-        if (seed_set.count(i)) continue;
-        double score = sim[i];
-        if (options_.artist_weight != 0.0) {
-            const auto it = artist_share.find(catalog_.at(i).artist_id);
-            if (it != artist_share.end()) score += options_.artist_weight * it->second;
-        }
-        scored.push_back({i, score});
-    }
+    for (std::size_t i = 0; i < catalog_.size(); ++i)
+        if (!seed_set.count(i)) scored.push_back({i, score[i]});
 
     if (!options_.dedupe) {
         k = std::min(k, scored.size());

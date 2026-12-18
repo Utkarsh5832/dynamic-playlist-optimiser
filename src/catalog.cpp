@@ -115,11 +115,15 @@ Catalog Catalog::load_csv(const std::string& path) {
     // The same recording often appears under several track_ids, so songs are
     // also grouped by (name, artist). '\x1f' cannot occur in either field.
     std::unordered_map<std::string, std::size_t> artist_ids, title_ids;
-    for (Song& s : cat.songs_) {
+    for (std::size_t i = 0; i < cat.songs_.size(); ++i) {
+        Song& s = cat.songs_[i];
         s.artist_id = artist_ids.try_emplace(s.artist, artist_ids.size()).first->second;
         s.title_id = title_ids.try_emplace(s.name + '\x1f' + s.artist, title_ids.size()).first->second;
+        if (s.artist_id == cat.by_artist_.size()) cat.by_artist_.emplace_back();
+        if (s.title_id == cat.by_title_.size()) cat.by_title_.emplace_back();
+        cat.by_artist_[s.artist_id].push_back(i);
+        cat.by_title_[s.title_id].push_back(i);
     }
-    cat.artist_count_ = artist_ids.size();
     return cat;
 }
 

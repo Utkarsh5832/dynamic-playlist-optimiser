@@ -69,4 +69,7 @@ TEST(Catalog, GroupsArtistsAndTitles) {
     EXPECT_EQ(s2.artist_id, r3.artist_id);
     EXPECT_NE(s2.artist_id, x1.artist_id);
     EXPECT_EQ(cat.artist_count(), 3u);
+    EXPECT_EQ(cat.songs_by_title(s2.title_id), (std::vector<std::size_t>{*cat.find("s2"), *cat.find("s2b")}));
+    EXPECT_EQ(cat.songs_by_artist(x1.artist_id), (std::vector<std::size_t>{*cat.find("x1")}));
+    EXPECT_EQ(cat.songs_by_artist(s2.artist_id).size(), 4u);
 }
