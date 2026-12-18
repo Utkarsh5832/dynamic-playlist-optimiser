@@ -1,6 +1,8 @@
 // Benchmarks Ranker implementations on a live-session workload: each event
 // (a like or skip) changes the scores of `u` random items, then the top 10
-// is read. Prints a CSV row per (ranker, u) with mean microseconds per event.
+// is read. After one untimed warm-up pass, each event is timed individually
+// over `repeats` passes. Prints a CSV row per (ranker, u) with the mean,
+// median (p50) and 99th percentile (p99) microseconds per event.
 //
 //   dpo_bench [n=28356] [events=2000]
 
@@ -8,6 +10,7 @@
 #include <chrono>
 #include <cstdio>
 #include <memory>
+#include <numeric>
 #include <random>
 #include <string>
 #include <vector>
@@ -32,21 +35,32 @@ std::vector<Event> make_events(std::size_t n, std::size_t events, std::size_t u,
     return out;
 }
 
-// Mean microseconds per event, best of `repeats` runs.
-double run(dpo::Ranker& ranker, const std::vector<double>& initial, const std::vector<Event>& events,
-           std::size_t k, int repeats, std::size_t& checksum) {
-    double best = 1e300;
-    for (int r = 0; r < repeats; ++r) {
+struct Stats {
+    double mean_us, p50_us, p99_us;
+};
+
+Stats run(dpo::Ranker& ranker, const std::vector<double>& initial, const std::vector<Event>& events,
+          std::size_t k, int repeats, std::size_t& checksum) {
+    using clock = std::chrono::steady_clock;
+    std::vector<double> latency;
+    latency.reserve(events.size() * static_cast<std::size_t>(repeats));
+    for (int r = -1; r < repeats; ++r) {  // r = -1 is the warm-up pass
         ranker.build(initial);
-        const auto start = std::chrono::steady_clock::now();
         for (const Event& e : events) {
+            const auto start = clock::now();
             for (const auto& [item, s] : e.updates) ranker.update(item, s);
             checksum += ranker.top(k).front();  // keeps the work from being optimised away
+            const std::chrono::duration<double, std::micro> took = clock::now() - start;
+            if (r >= 0) latency.push_back(took.count());
         }
-        const std::chrono::duration<double, std::micro> took = std::chrono::steady_clock::now() - start;
-        best = std::min(best, took.count() / static_cast<double>(events.size()));
     }
-    return best;
+    const double mean = std::accumulate(latency.begin(), latency.end(), 0.0) / static_cast<double>(latency.size());
+    auto pct = [&](double q) {
+        auto it = latency.begin() + static_cast<std::ptrdiff_t>(q * static_cast<double>(latency.size() - 1));
+        std::nth_element(latency.begin(), it, latency.end());
+        return *it;
+    };
+    return {mean, pct(0.50), pct(0.99)};
 }
 
 }  // namespace
@@ -65,13 +79,16 @@ int main(int argc, char** argv) {
     rankers.push_back(std::make_unique<dpo::ResortRanker>());
     rankers.push_back(std::make_unique<dpo::SetRanker>());
     rankers.push_back(std::make_unique<dpo::IndexedHeapRanker>());
+    rankers.push_back(std::make_unique<dpo::SplayRanker>());
 
     std::size_t checksum = 0;
-    std::printf("ranker,n,updates_per_event,us_per_event\n");
+    std::printf("ranker,n,updates_per_event,mean_us,p50_us,p99_us\n");
     for (std::size_t u : {1u, 10u, 100u, 1000u}) {
         const auto ev = make_events(n, events, u, 42);
-        for (auto& r : rankers)
-            std::printf("%s,%zu,%zu,%.2f\n", r->name(), n, u, run(*r, initial, ev, k, 3, checksum));
+        for (auto& r : rankers) {
+            const Stats st = run(*r, initial, ev, k, 3, checksum);
+            std::printf("%s,%zu,%zu,%.2f,%.2f,%.2f\n", r->name(), n, u, st.mean_us, st.p50_us, st.p99_us);
+        }
     }
     std::fprintf(stderr, "checksum %zu\n", checksum);
     return 0;

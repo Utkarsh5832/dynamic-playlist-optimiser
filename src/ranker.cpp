@@ -110,4 +110,152 @@ std::vector<std::size_t> IndexedHeapRanker::top(std::size_t k) const {
     return out;
 }
 
+std::size_t SplayRanker::build_range(const std::vector<std::size_t>& sorted, std::size_t lo, std::size_t hi,
+                                     std::size_t parent) {
+    if (lo >= hi) return kNil;
+    const std::size_t mid = lo + (hi - lo) / 2;
+    const std::size_t x = sorted[mid];
+    nodes_[x].parent = parent;
+    nodes_[x].left = build_range(sorted, lo, mid, x);
+    nodes_[x].right = build_range(sorted, mid + 1, hi, x);
+    return x;
+}
+
+// Starts from a perfectly balanced tree: sort once, then link the middle
+// element of each range as its root. O(n log n).
+void SplayRanker::build(const std::vector<double>& scores) {
+    scores_ = scores;
+    nodes_.assign(scores_.size(), Node{});
+    std::vector<std::size_t> sorted(scores_.size());
+    std::iota(sorted.begin(), sorted.end(), 0);
+    std::sort(sorted.begin(), sorted.end(), [this](std::size_t a, std::size_t b) { return below(a, b); });
+    root_ = build_range(sorted, 0, sorted.size(), kNil);
+}
+
+// Lifts x above its parent, keeping the in-order sequence unchanged.
+void SplayRanker::rotate(std::size_t x) {
+    const std::size_t p = nodes_[x].parent;
+    const std::size_t g = nodes_[p].parent;
+    if (nodes_[p].left == x) {
+        nodes_[p].left = nodes_[x].right;
+        if (nodes_[x].right != kNil) nodes_[nodes_[x].right].parent = p;
+        nodes_[x].right = p;
+    } else {
+        nodes_[p].right = nodes_[x].left;
+        if (nodes_[x].left != kNil) nodes_[nodes_[x].left].parent = p;
+        nodes_[x].left = p;
+    }
+    nodes_[p].parent = x;
+    nodes_[x].parent = g;
+    if (g == kNil) {
+        root_ = x;
+    } else if (nodes_[g].left == p) {
+        nodes_[g].left = x;
+    } else {
+        nodes_[g].right = x;
+    }
+}
+
+void SplayRanker::splay(std::size_t x) {
+    while (nodes_[x].parent != kNil) {
+        const std::size_t p = nodes_[x].parent;
+        const std::size_t g = nodes_[p].parent;
+        if (g != kNil) {
+            const bool zig_zig = (nodes_[g].left == p) == (nodes_[p].left == x);
+            rotate(zig_zig ? p : x);
+        }
+        rotate(x);
+    }
+}
+
+void SplayRanker::insert(std::size_t x) {
+    nodes_[x] = Node{};
+    if (root_ == kNil) {
+        root_ = x;
+        return;
+    }
+    std::size_t cur = root_;
+    while (true) {
+        std::size_t& next = below(x, cur) ? nodes_[cur].left : nodes_[cur].right;
+        if (next == kNil) {
+            next = x;
+            nodes_[x].parent = cur;
+            break;
+        }
+        cur = next;
+    }
+    splay(x);
+}
+
+void SplayRanker::erase(std::size_t x) {
+    splay(x);
+    const std::size_t left = nodes_[x].left, right = nodes_[x].right;
+    if (left == kNil) {
+        root_ = right;
+        if (right != kNil) nodes_[right].parent = kNil;
+        return;
+    }
+    // Join: splay the largest node of the left subtree to its top, then hang
+    // the right subtree off it (it has no right child).
+    nodes_[left].parent = kNil;
+    root_ = left;
+    std::size_t m = left;
+    while (nodes_[m].right != kNil) m = nodes_[m].right;
+    splay(m);
+    nodes_[m].right = right;
+    if (right != kNil) nodes_[right].parent = m;
+}
+
+void SplayRanker::update(std::size_t item, double score) {
+    if (in_place_) {
+        scores_.at(item) = score;
+        splay(item);
+        return;
+    }
+    erase(item);
+    scores_.at(item) = score;
+    insert(item);
+}
+
+std::size_t SplayRanker::predecessor(std::size_t x) const {
+    if (nodes_[x].left != kNil) {
+        x = nodes_[x].left;
+        while (nodes_[x].right != kNil) x = nodes_[x].right;
+        return x;
+    }
+    std::size_t p = nodes_[x].parent;
+    while (p != kNil && nodes_[p].left == x) {
+        x = p;
+        p = nodes_[p].parent;
+    }
+    return p;
+}
+
+std::vector<std::size_t> SplayRanker::top(std::size_t k) const {
+    std::vector<std::size_t> out;
+    if (root_ == kNil) return out;
+    std::size_t x = root_;
+    while (nodes_[x].right != kNil) x = nodes_[x].right;
+    for (; x != kNil && out.size() < k; x = predecessor(x)) out.push_back(x);
+    return out;
+}
+
+bool SplayRanker::is_ordered() const {
+    std::size_t prev = kNil, count = 0;
+    std::vector<std::size_t> stack;
+    for (std::size_t x = root_; x != kNil || !stack.empty();) {
+        while (x != kNil) {
+            stack.push_back(x);
+            x = nodes_[x].left;
+        }
+        x = stack.back();
+        stack.pop_back();
+        if (prev != kNil && !below(prev, x)) return false;
+        prev = x;
+        ++count;
+        x = nodes_[x].right;
+    }
+    return count == scores_.size();
+}
+
 }  // namespace dpo

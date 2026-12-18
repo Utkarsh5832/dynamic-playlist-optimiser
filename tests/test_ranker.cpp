@@ -26,7 +26,7 @@ protected:
 };
 
 // Every Ranker implementation is added here and must pass the same tests.
-using Rankers = ::testing::Types<dpo::ResortRanker, dpo::SetRanker, dpo::IndexedHeapRanker>;
+using Rankers = ::testing::Types<dpo::ResortRanker, dpo::SetRanker, dpo::IndexedHeapRanker, dpo::SplayRanker>;
 TYPED_TEST_SUITE(RankerTest, Rankers);
 
 TYPED_TEST(RankerTest, EmptyHasNoTop) {
@@ -86,6 +86,40 @@ TYPED_TEST(RankerTest, MatchesBruteForceUnderRandomUpdates) {
             const std::size_t k = 1 + step % 12;
             ASSERT_EQ(this->ranker.top(k), brute_force_top(scores, k)) << "n=" << n << " step=" << step;
         }
+    }
+}
+
+// The in-place splay design keeps rotating a node whose key changed without
+// moving it in the order, so the tree stops being a valid BST.
+TEST(SplayRanker, InPlaceKeyEditBreaksOrdering) {
+    dpo::SplayRanker naive(/*in_place_updates=*/true);
+    naive.build({0.1, 0.2, 0.3});
+    ASSERT_TRUE(naive.is_ordered());
+    naive.update(0, 0.4);  // item 0 becomes the best
+    EXPECT_FALSE(naive.is_ordered());
+    EXPECT_NE(naive.top(1), (std::vector<std::size_t>{0}));
+    EXPECT_EQ(brute_force_top({0.4, 0.2, 0.3}, 1), (std::vector<std::size_t>{0}));
+}
+
+TEST(SplayRanker, ReinsertKeepsOrdering) {
+    dpo::SplayRanker splay;
+    splay.build({0.1, 0.2, 0.3});
+    splay.update(0, 0.4);
+    EXPECT_TRUE(splay.is_ordered());
+    EXPECT_EQ(splay.top(3), (std::vector<std::size_t>{0, 2, 1}));
+}
+
+TEST(SplayRanker, StaysOrderedUnderRandomUpdates) {
+    std::mt19937 rng(11);
+    std::uniform_real_distribution<double> any_score(-1.0, 1.0);
+    std::vector<double> scores(300);
+    for (double& s : scores) s = any_score(rng);
+    dpo::SplayRanker splay;
+    splay.build(scores);
+    std::uniform_int_distribution<std::size_t> pick(0, scores.size() - 1);
+    for (int step = 0; step < 3000; ++step) {
+        splay.update(pick(rng), any_score(rng));
+        ASSERT_TRUE(splay.is_ordered()) << "step " << step;
     }
 }
 
