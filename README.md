@@ -64,24 +64,36 @@ Findings from the ablation:
 
 ## Live ranking
 
-During a session each like or skip changes some scores, and the top of the list must stay correct. `dpo::Ranker` has three implementations behind one interface, all tested against a brute-force sort under random updates:
+During a session each like or skip changes some scores, and the top of the list must stay correct. `dpo::Ranker` has four implementations behind one interface, all tested against a brute-force sort under random updates:
 
 | Ranker | update | top(k) |
 | --- | --- | --- |
 | Re-sort | O(1) | O(n log k) |
 | `std::set` (erase + reinsert) | O(log n) | O(k) |
+| Splay tree (erase + reinsert) | O(log n) amortised | O(k) amortised |
 | Indexed max-heap | O(log n) | O(k log k) |
 
-`./build/dpo_bench`: n = 28,356 items, 2,000 events, each event applies u score updates then reads the top 10. Mean µs per event, best of 3:
+A splay tree is a BST keyed by score, so a score can't be edited while its node is in the tree. Writing the new score in place and splaying the node leaves the in-order walk unsorted, and `top(k)` returns the wrong songs: `SplayRanker(true)` keeps that variant, and `SplayRanker.InPlaceKeyEditBreaksOrdering` shows the failure. The default `SplayRanker` erases, rewrites and re-inserts.
 
-| updates per event | re-sort | std::set | indexed heap |
-| --- | --- | --- | --- |
-| 1 | 23.39 | 0.54 | **0.34** |
-| 10 | 25.79 | 2.88 | **0.47** |
-| 100 | 23.12 | 27.53 | **2.93** |
-| 1000 | **25.23** | 276.49 | 27.56 |
+`./build/dpo_bench`: n = 28,356 items, 2,000 events, each event applies u score updates then reads the top 10. Every event is timed after an untimed warm-up pass, over 3 passes (`results/bench.csv`). p50 / p99 µs per event:
 
-The heap is 8–70× faster than re-sorting while up to a few hundred scores change per event, and 1.6–10× faster than `std::set` (more as updates grow), since it lives in one contiguous array with no per-node allocation. When most scores change at once, a linear scan is as fast, so a full rebuild is the better choice there.
+| updates per event | re-sort | std::set | splay | indexed heap |
+| --- | --- | --- | --- | --- |
+| 1 | 22.66 / 39.87 | 0.42 / 0.65 | 0.69 / 0.98 | **0.24 / 0.31** |
+| 10 | 22.05 / 36.27 | 2.75 / 3.30 | 6.00 / 7.08 | **0.49 / 0.67** |
+| 100 | 23.41 / 47.90 | 27.90 / 43.40 | 59.45 / 107.50 | **3.14 / 7.38** |
+| 1000 | **25.05 / 38.76** | 278.61 / 542.67 | 590.69 / 1032.23 | 28.17 / 55.69 |
+
+![p99 latency per event against updates per event](results/bench_p99.png)
+
+```bash
+./build/dpo_bench > results/bench.csv
+python bench/plot_bench.py results/bench.csv results/bench_p99.png
+```
+
+- The heap's p99 is 54× lower than re-sorting at 10 updates per event, and it stays ahead up to a few hundred updates. It lives in one contiguous array, so a sift touches cache-resident slots instead of chasing pointers.
+- The splay tree is about 2× slower than `std::set` and 3–21× slower than the heap at p50. Every access rotates the whole path to the root, which only pays off when the same few keys are accessed repeatedly; live updates hit songs spread across the catalogue.
+- When most scores change at once, a linear re-sort is as fast with a lower tail, so a full rebuild is the better choice there.
 
 ## Listening sessions
 

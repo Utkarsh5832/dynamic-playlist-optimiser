@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <limits>
 #include <set>
 #include <utility>
 #include <vector>
@@ -87,6 +88,48 @@ private:
     std::vector<double> scores_;      // scores_[item]
     std::vector<std::size_t> heap_;   // heap_[slot] = item
     std::vector<std::size_t> pos_;    // pos_[item] = slot
+};
+
+// Splay tree ordered by (score, item), best item rightmost. Nodes live in
+// one array indexed by item. Each update splays the touched node to the root
+// (amortised O(log n)); top(k) walks back from the rightmost node, O(k + depth).
+//
+// With in_place_updates (the naive design), update() writes the new score and
+// splays the node without moving it in the order. Rotations preserve in-order
+// position, so the tree stops being sorted and top(k) becomes wrong.
+// Kept to demonstrate the bug; the default re-inserts the node instead.
+class SplayRanker : public Ranker {
+public:
+    explicit SplayRanker(bool in_place_updates = false) : in_place_(in_place_updates) {}
+
+    void build(const std::vector<double>& scores) override;
+    void update(std::size_t item, double score) override;
+    std::vector<std::size_t> top(std::size_t k) const override;
+    std::size_t size() const override { return scores_.size(); }
+    double score(std::size_t item) const override { return scores_.at(item); }
+    const char* name() const override { return in_place_ ? "splay (in-place keys)" : "splay"; }
+
+    // True if an in-order walk visits items in ranking order (worst to best).
+    bool is_ordered() const;
+
+private:
+    static constexpr std::size_t kNil = std::numeric_limits<std::size_t>::max();
+    struct Node {
+        std::size_t parent = kNil, left = kNil, right = kNil;
+    };
+
+    bool below(std::size_t a, std::size_t b) const { return ranks_above(scores_[b], b, scores_[a], a); }
+    std::size_t build_range(const std::vector<std::size_t>& sorted, std::size_t lo, std::size_t hi, std::size_t parent);
+    void rotate(std::size_t x);
+    void splay(std::size_t x);
+    void insert(std::size_t x);
+    void erase(std::size_t x);
+    std::size_t predecessor(std::size_t x) const;
+
+    bool in_place_;
+    std::vector<double> scores_;
+    std::vector<Node> nodes_;
+    std::size_t root_ = kNil;
 };
 
 }  // namespace dpo
