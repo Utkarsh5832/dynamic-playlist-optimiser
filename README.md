@@ -12,10 +12,10 @@ Final numbers on the held-out **test split** (219 playlists never used for any d
 | --- | --- |
 | Recommendation quality | NDCG@10 **0.178** vs 0.162 artist-only (+10%) and 0.002 popularity; Hit@10 **53.9%** vs 45.2% |
 | Live feedback, cold start (1 seed) | completion **11.0% → 12.3%** over 20 songs, at **15.6 µs** p99 per reaction vs 3.85 ms for a full re-score (~250×) |
-| Ranking data structure | indexed heap p99 **0.67 µs** per event vs 36.3 µs re-sorting (54×) at 10 updates per event |
+| Ranking data structure (benchmark, 28,356 songs) | indexed heap p99 **0.67 µs** per event vs 36.3 µs re-sorting (54×) at 10 updates per event |
 | Playlist ordering | **55.9%** smoother transitions than a random order; 2-opt within **0.85%** of the exact optimum on 12-song subsets, 14.5 µs per playlist (p50) |
 
-Test results are within noise of validation (NDCG 0.178 vs 0.175, ordering 55.9% vs 55.7%), so the tuned settings did not overfit. Files: `results/test_k10.csv`, `results/session_test.csv`, `results/order_test.csv`.
+Test results are close to validation (NDCG 0.178 vs 0.175, ordering 55.9% vs 55.7%), so there is no sign that the tuned settings overfit the validation playlists. Files: `results/test_k10.csv`, `results/session_test.csv`, `results/order_test.csv`.
 
 ## Layout
 
