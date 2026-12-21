@@ -117,4 +117,31 @@ Completion rate over 20 songs, 219 validation sessions (`results/session_val.csv
 
 Feedback matters most when little is known about the listener: with 1 or 2 seeds it lifts completion by 12%, and the incremental update recovers about 90% of the gain of full re-scoring at about 250× lower p99 latency. With 5 seeds the static list is already good, and feedback adds little.
 
+## Playlist ordering
+
+The same songs can flow smoothly or jump between moods. The transition cost between two songs is the Euclidean distance between their normalised danceability, energy, valence, acousticness, tempo and loudness, and an order's cost is the sum over consecutive songs. Finding the cheapest order is the open-path travelling salesman problem, so `dpo order` uses heuristics (`include/dpo/ordering.hpp`):
+
+- **Greedy nearest-neighbour** from every starting song, keeping the cheapest: O(m³) for m songs.
+- **2-opt** on the greedy order: reverse any segment whose two boundary edges get cheaper, until no reversal helps. Each check is O(1), each sweep O(m²).
+- **Held-Karp** dynamic programming over subsets gives the exact optimum for up to 16 songs, O(2ᵐ·m²), used only to measure the heuristics.
+- The random baseline is exact rather than sampled: in a uniformly random order each step is a uniformly random pair, so the expected cost is (m − 1) × the mean pairwise cost.
+
+```bash
+python eval/order.py --split val --out results/order_val.csv
+```
+
+219 validation playlists (mean 71 songs), and a random 12-song subset of each solved exactly:
+
+| | Full playlists | 12-song subsets |
+| --- | --- | --- |
+| Cost per step: random order | 0.618 | 0.621 |
+| Cost per step: greedy | 0.286 | 0.397 |
+| Cost per step: **greedy + 2-opt** | **0.274** | **0.388** |
+| Smoother than random | **55.7%** | 37.6% |
+| Gap to the exact optimum: greedy / 2-opt | – | 3.1% / **0.9%** |
+| 2-opt time per playlist, p50 / p99 | 12.7 / 43.1 µs | 0.44 / 1.9 µs |
+| Greedy (all starts) time per playlist, p50 | 745 µs | 5.6 µs |
+
+2-opt removes another 4.2% of the greedy order's cost on full playlists and lands within 0.9% of optimal where the optimum can be computed, at tens of microseconds per playlist.
+
 All timings in this README were measured on an Intel Core i7-13650HX, WSL2 Ubuntu, g++ 15.2 (Release build), and vary by a few µs between runs. Quality metrics are deterministic.

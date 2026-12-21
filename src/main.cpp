@@ -4,10 +4,12 @@
 #include <exception>
 #include <iostream>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
 #include "dpo/catalog.hpp"
+#include "dpo/ordering.hpp"
 #include "dpo/recommender.hpp"
 #include "dpo/session.hpp"
 
@@ -23,6 +25,10 @@ void print_usage() {
               << "  dpo session <songs.csv> [length=20] [options]\n"
               << "      stdin:  query_id<TAB>seed,ids<TAB>liked,ids   (a played song is liked if its title is listed)\n"
               << "      stdout: query_id<TAB>played,ids<TAB>1,0,...    stderr: completion rate and latency\n"
+              << "  dpo order <songs.csv> [--exact]\n"
+              << "      stdin:  playlist_id<TAB>id,id,...\n"
+              << "      stdout: playlist_id<TAB>songs<TAB>random<TAB>greedy<TAB>two_opt<TAB>optimal<TAB>greedy_us<TAB>two_opt_us\n"
+              << "      (path costs; optimal only with --exact and at most 16 songs, else -)\n"
               << "options:\n"
               << "  --neighbours N        similarity = mean of top-N seed cosines; 0 = mean profile (default 20)\n"
               << "  --artist-weight W     bonus per share of seeds by the same artist (default 20)\n"
@@ -203,6 +209,36 @@ bool parse_args(int argc, char** argv, std::vector<std::string>& positional, dpo
 
 }  // namespace
 
+int cmd_order(const std::string& path, bool exact) {
+    using clock = std::chrono::steady_clock;
+    const dpo::Catalog cat = dpo::Catalog::load_csv(path);
+    for (std::string line; std::getline(std::cin, line);) {
+        if (line.empty()) continue;
+        const auto fields = split(line, '\t');
+        if (fields.size() < 2) throw std::runtime_error("order: expected playlist_id<TAB>ids");
+        std::vector<std::size_t> songs;
+        for (const auto& id : split(fields[1], ','))
+            if (const auto index = cat.find(id)) songs.push_back(*index);
+        const dpo::TransitionMatrix cost(cat, songs);
+
+        const auto t0 = clock::now();
+        std::vector<std::size_t> order = dpo::best_nearest_neighbour_order(cost);
+        const auto t1 = clock::now();
+        const double greedy = dpo::path_cost(cost, order);
+        dpo::two_opt(cost, order);
+        const auto t2 = clock::now();
+
+        std::string optimal = "-";
+        if (exact && songs.size() <= dpo::kMaxExactSongs)
+            optimal = std::to_string(dpo::path_cost(cost, dpo::optimal_order(cost)));
+        const auto us = [](auto d) { return std::chrono::duration<double, std::micro>(d).count(); };
+        std::cout << fields[0] << '\t' << songs.size() << '\t' << dpo::random_order_cost(cost) << '\t' << greedy
+                  << '\t' << dpo::path_cost(cost, order) << '\t' << optimal << '\t' << us(t1 - t0) << '\t'
+                  << us(t2 - t1) << '\n';
+    }
+    return 0;
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) {
         print_usage();
@@ -210,6 +246,9 @@ int main(int argc, char** argv) {
     }
     const std::string command = argv[1];
     try {
+        if (command == "order" && (argc == 3 || (argc == 4 && std::string(argv[3]) == "--exact"))) {
+            return cmd_order(argv[2], argc == 4);
+        }
         std::vector<std::string> pos;
         dpo::RecommendOptions options;
         dpo::SessionOptions session_options;
