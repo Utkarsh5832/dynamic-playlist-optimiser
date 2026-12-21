@@ -84,30 +84,28 @@ std::vector<std::size_t> best_nearest_neighbour_order(const TransitionMatrix& co
 }
 
 std::size_t two_opt(const TransitionMatrix& cost, std::vector<std::size_t>& order) {
-    // TODO: implement 2-opt.
-    int m = order.size();
-    int moves=0;
+    const std::size_t m = order.size();
+    std::size_t moves = 0;
     bool improved = true;
-    while(improved){
-        improved=false;
-        for(int i=0;i+1<m;i++){
-            for(int j=i+1;j<m;j++){
-                double delta=0.0;
-                if(i>0){
-                    delta += cost(order[i-1],order[j])-cost(order[i-1],order[i]);
-                }if(j+1<m){
-                    delta += cost(order[i],order[j+1])-cost(order[j],order[j+1]);   
-                }
-                if(delta<-1e-12){
-                    reverse(order.begin()+i,order.begin()+j+1);
-                    moves++;
-                    improved=true;
+    while (improved) {
+        improved = false;
+        for (std::size_t i = 0; i + 1 < m; ++i) {
+            for (std::size_t j = i + 1; j < m; ++j) {
+                // Reversing order[i..j] keeps every edge inside the segment
+                // and changes only the edges at its two ends.
+                double delta = 0.0;
+                if (i > 0) delta += cost(order[i - 1], order[j]) - cost(order[i - 1], order[i]);
+                if (j + 1 < m) delta += cost(order[i], order[j + 1]) - cost(order[j], order[j + 1]);
+                if (delta < -1e-12) {
+                    std::reverse(order.begin() + static_cast<std::ptrdiff_t>(i),
+                                 order.begin() + static_cast<std::ptrdiff_t>(j) + 1);
+                    ++moves;
+                    improved = true;
                 }
             }
         }
     }
     return moves;
-
 }
 
 std::vector<std::size_t> optimal_order(const TransitionMatrix& cost) {
