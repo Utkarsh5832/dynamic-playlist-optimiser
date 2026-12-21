@@ -1,0 +1,15 @@
+,full playlists,12-song subsets
+playlists,219.0,219.0
+mean songs,71.443,12.0
+random cost/step,0.618,0.621
+greedy cost/step,0.286,0.397
+2-opt cost/step,0.274,0.388
+greedy vs random %,53.743,36.181
+2-opt vs random %,55.693,37.565
+2-opt vs greedy %,4.233,2.086
+greedy p50 us,745.105,5.64
+2-opt p50 us,12.728,0.441
+2-opt p99 us,43.068,1.9
+greedy gap to optimal %,,3.085
+2-opt gap to optimal %,,0.881
+2-opt optimal share %,,6.393
