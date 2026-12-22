@@ -4,6 +4,8 @@
 
 A C++17 music recommendation engine that ranks ~28k Spotify tracks for a listener, updates rankings as they like or skip songs, and orders the final playlist for smooth transitions. A Python harness measures quality against baselines.
 
+**Live demo: [dynamic-playlist-optimiser.onrender.com](https://dynamic-playlist-optimiser.onrender.com)**: pick a sample, upload a Spotify playlist CSV, or paste songs, and get a smoother order plus suggestions. Runs on the C++ core through pybind11 and FastAPI (`web/`). The free instance sleeps when idle, so the first load can take about a minute.
+
 ## Results
 
 Final numbers on the held-out **test split** (219 playlists never used for any design or tuning decision), scored once with every setting frozen from validation. Timings from an Intel Core i7-13650HX, WSL2 Ubuntu, g++ 15.2 (Release).
@@ -22,6 +24,7 @@ Test results are close to validation (NDCG 0.178 vs 0.175, ordering 55.9% vs 55.
 ```
 include/dpo/, src/   C++ library: catalog, recommender, rankers, live session, ordering
 src/main.cpp         dpo command-line tool (recommend, batch, session, order)
+web/                 web demo: pybind11 bindings, FastAPI app, single-page UI
 bench/               ranking benchmark and chart script
 tests/               GoogleTest suite (78 tests)
 eval/                Python evaluation harness and metric tests
