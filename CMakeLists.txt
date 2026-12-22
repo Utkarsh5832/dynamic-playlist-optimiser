@@ -11,6 +11,7 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 option(DPO_BUILD_TESTS "Build unit tests" ON)
+option(DPO_BUILD_PYTHON "Build the dpo_native Python module for the web demo" OFF)
 
 add_library(dpo_core
   src/csv.cpp
@@ -21,6 +22,7 @@ add_library(dpo_core
   src/ordering.cpp
 )
 target_include_directories(dpo_core PUBLIC include)
+set_target_properties(dpo_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_options(dpo_core PRIVATE -Wall -Wextra -Wpedantic)
 
 add_executable(dpo src/main.cpp)
@@ -54,4 +56,11 @@ if(DPO_BUILD_TESTS)
   target_compile_definitions(dpo_tests PRIVATE DPO_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
   include(GoogleTest)
   gtest_discover_tests(dpo_tests)
+endif()
+
+if(DPO_BUILD_PYTHON)
+  find_package(Python 3.9 COMPONENTS Interpreter Development.Module REQUIRED)
+  find_package(pybind11 CONFIG REQUIRED)
+  pybind11_add_module(dpo_native web/bindings.cpp)
+  target_link_libraries(dpo_native PRIVATE dpo_core)
 endif()
