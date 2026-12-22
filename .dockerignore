@@ -1,0 +1,8 @@
+build/
+build-*/
+data/
+.venv/
+.git/
+results/
+notebooks/
+**/__pycache__/

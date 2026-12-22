@@ -1,0 +1,8 @@
+method,P@10,R@10,NDCG@10,Hit@10
+random,0.0005,0.0002,0.0004,0.0046
+popularity,0.0018,0.0021,0.0016,0.0137
+artist only,0.1443,0.1028,0.162,0.4521
+content: mean profile,0.0114,0.0069,0.0134,0.1005
+content: kNN seeds,0.0155,0.0096,0.0173,0.137
+hybrid: mean profile + artist,0.1502,0.1096,0.173,0.5342
+hybrid: kNN seeds + artist,0.1548,0.1134,0.1782,0.5388

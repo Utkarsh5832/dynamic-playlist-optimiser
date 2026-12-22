@@ -30,3 +30,19 @@ jobs:
         run: pip install pandas pytest
       - name: Test
         run: pytest eval -q
+
+  web:
+    name: Web demo image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t dpo-web .
+      - name: Smoke test
+        run: |
+          docker run -d --name web -p 8000:8000 dpo-web
+          for i in $(seq 1 30); do curl -fs localhost:8000/api/health && break; sleep 1; done
+          curl -fs localhost:8000/api/samples
+          curl -fs -X POST localhost:8000/api/optimise -H 'Content-Type: application/json' \
+            -d '{"tracks":[{"name":"Shape of You","artist":"Ed Sheeran"},{"name":"Blinding Lights","artist":"The Weeknd"},{"name":"Bohemian Rhapsody","artist":"Queen"}]}' \
+            | python3 -c "import json,sys; d=json.load(sys.stdin); assert d['matched']==3, d; print('matched', d['matched'])"

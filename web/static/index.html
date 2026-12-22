@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dynamic Playlist Optimiser</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f7f7f5; --surface: #ffffff; --border: #e4e4e0;
+    --text: #191919; --muted: #666666; --faint: #9a9a96;
+    --before: #a3a3a0; --after: #257de0; --accent: #257de0; --accent-ink: #ffffff;
+    --good: #008a17; --grid: #ececea;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #121212; --surface: #1c1c1c; --border: #2e2e2e;
+      --text: #efefef; --muted: #9c9c9c; --faint: #6e6e6e;
+      --before: #6e6e6e; --after: #338ced; --accent: #338ced; --accent-ink: #ffffff;
+      --good: #0aac23; --grid: #2a2a2a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  main { max-width: 1080px; margin: 0 auto; padding: 32px 20px 64px; }
+  header { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+  h1 { font-size: 28px; margin: 0; letter-spacing: -0.02em; }
+  h2 { font-size: 17px; margin: 0 0 12px; }
+  .tagline { color: var(--muted); margin: 6px 0 24px; max-width: 680px; }
+  a { color: var(--accent); }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 20px; }
+  .tabs { display: flex; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid var(--border); }
+  .tab { background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 12px; font: inherit; color: var(--muted); cursor: pointer; }
+  .tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+  .panel[hidden] { display: none; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { border: 1px solid var(--border); background: var(--bg); color: var(--text); border-radius: 999px; padding: 6px 14px; font: inherit; cursor: pointer; }
+  .chip:hover, .chip:focus-visible { border-color: var(--accent); }
+  .chip .n { color: var(--faint); margin-left: 6px; font-size: 13px; }
+  textarea { width: 100%; min-height: 140px; font: 14px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); }
+  .btn { background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 8px; padding: 9px 16px; font: inherit; font-weight: 600; cursor: pointer; }
+  .btn.secondary { background: none; color: var(--accent); border: 1px solid var(--accent); }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+  .hint { color: var(--muted); font-size: 13px; }
+  .status { margin-top: 12px; color: var(--muted); min-height: 1.5em; }
+  .status.error { color: #c0392b; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .tile { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+  .tile .label { color: var(--muted); font-size: 13px; }
+  .tile .value { font-size: 30px; font-weight: 700; letter-spacing: -0.02em; margin-top: 2px; }
+  .tile .sub { color: var(--faint); font-size: 13px; }
+  .legend { display: flex; gap: 16px; font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+  .legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+  .chart-wrap { position: relative; }
+  svg { display: block; width: 100%; height: auto; }
+  .tooltip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 13px; box-shadow: 0 4px 16px rgba(0,0,0,.12); max-width: 280px; }
+  .tooltip[hidden] { display: none; }
+  .lists { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 760px) { .lists { grid-template-columns: 1fr; } }
+  ol { margin: 0; padding: 0 4px 0 0; list-style: none; counter-reset: n; max-height: 560px; overflow-y: auto; }
+  li.song { display: grid; grid-template-columns: 28px 1fr 64px; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--grid); counter-increment: n; }
+  li.song::before { content: counter(n); color: var(--faint); font-size: 13px; text-align: right; }
+  .song .t { overflow: hidden; }
+  .song .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .song .artist { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bar { height: 6px; border-radius: 3px; background: var(--grid); position: relative; }
+  .bar span { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--after); }
+  .jump { color: var(--faint); font-size: 12px; padding-left: 36px; }
+  .unmatched { color: var(--muted); font-size: 13px; }
+  details summary { cursor: pointer; color: var(--muted); }
+  footer { color: var(--muted); font-size: 13px; margin-top: 32px; }
+  footer li { margin-bottom: 4px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Dynamic Playlist Optimiser</h1>
+    <a href="https://github.com/Utkarsh5832/dynamic-playlist-optimiser">Source on GitHub</a>
+  </header>
+  <p class="tagline">Reorders a playlist so each song flows into the next, then suggests songs to add. The ranking and ordering run in a C++17 core (greedy nearest-neighbour + 2-opt) over 28k Spotify tracks.</p>
+
+  <section class="card">
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" aria-selected="true" data-panel="samples">Sample playlists</button>
+      <button class="tab" role="tab" aria-selected="false" data-panel="upload">Upload your playlist</button>
+      <button class="tab" role="tab" aria-selected="false" data-panel="paste">Paste songs</button>
+    </div>
+    <div class="panel" id="samples">
+      <div class="chips" id="sample-chips"></div>
+    </div>
+    <div class="panel" id="upload" hidden>
+      <p class="hint">Export a Spotify playlist to CSV (for example with Exportify), then choose the file. Any CSV with a track URI column, or track name and artist columns, works.</p>
+      <div class="row"><input type="file" id="csv-file" accept=".csv,text/csv"></div>
+    </div>
+    <div class="panel" id="paste" hidden>
+      <p class="hint">One song per line, as <code>Title - Artist</code>, or a Spotify track link.</p>
+      <textarea id="paste-box" placeholder="Blinding Lights - The Weeknd&#10;Shape of You - Ed Sheeran&#10;https://open.spotify.com/track/..."></textarea>
+      <div class="row"><button class="btn" id="paste-go">Optimise</button></div>
+    </div>
+    <div class="status" id="status" role="status"></div>
+  </section>
+
+  <section id="results" hidden>
+    <div class="tiles">
+      <div class="tile"><div class="label">Smoother than your order</div><div class="value" id="t-smoother"></div><div class="sub" id="t-smoother-sub"></div></div>
+      <div class="tile"><div class="label">Average jump between songs</div><div class="value" id="t-step"></div><div class="sub" id="t-step-sub"></div></div>
+      <div class="tile"><div class="label">Songs matched</div><div class="value" id="t-matched"></div><div class="sub" id="t-matched-sub"></div></div>
+    </div>
+
+    <section class="card">
+      <h2 id="chart-title">Energy across the playlist</h2>
+      <div class="legend"><span><i style="background:var(--before)"></i>Your order</span><span><i style="background:var(--after)"></i>Optimised order</span></div>
+      <div class="chart-wrap"><svg id="chart" role="img" aria-label="Energy of each song by position, before and after optimising"></svg><div class="tooltip" id="tip" hidden></div></div>
+      <div class="row">
+        <span class="hint">Show:</span>
+        <button class="chip" data-feature="energy">Energy</button>
+        <button class="chip" data-feature="valence">Mood (valence)</button>
+        <button class="chip" data-feature="danceability">Danceability</button>
+        <button class="chip" data-feature="tempo">Tempo</button>
+      </div>
+    </section>
+
+    <div class="lists">
+      <section class="card">
+        <h2>Optimised order</h2>
+        <div class="row" style="margin:0 0 12px"><button class="btn" id="download">Download CSV</button></div>
+        <ol id="list-after"></ol>
+      </section>
+      <section class="card">
+        <h2>Your order</h2>
+        <ol id="list-before"></ol>
+        <details id="unmatched-box" style="margin-top:12px"><summary id="unmatched-summary"></summary><ul class="unmatched" id="unmatched"></ul></details>
+      </section>
+    </div>
+
+    <section class="card">
+      <h2>Songs you might add</h2>
+      <ol id="recs"></ol>
+    </section>
+  </section>
+
+  <footer>
+    <p><strong>How it works</strong></p>
+    <ul>
+      <li>Each song is a point in a 6-D space of normalised danceability, energy, valence, acousticness, tempo and loudness; a transition costs the distance between neighbours.</li>
+      <li>Ordering is an open-path travelling salesman problem: greedy nearest-neighbour from every start, then 2-opt segment reversals. On held-out playlists this is 55.9% smoother than a random order and within 0.85% of the exact optimum.</li>
+      <li>Suggestions use a hybrid of audio similarity to your songs and artist overlap (NDCG@10 0.178 on held-out playlists).</li>
+      <li>The catalogue is a public 28k-track Spotify dataset (up to early 2020), so newer songs may not match.</li>
+    </ul>
+  </footer>
+</main>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const statusEl = $("status");
+  let last = null;
+  let feature = "energy";
+
+  function setStatus(text, error = false) {
+    statusEl.textContent = text;
+    statusEl.classList.toggle("error", error);
+  }
+
+  async function api(path, body) {
+    const res = await fetch(path, body === undefined ? {} : {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : `request failed (${res.status})`);
+    return data;
+  }
+
+  // Tabs
+  document.querySelectorAll(".tab").forEach((tab) => tab.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach((t) => t.setAttribute("aria-selected", String(t === tab)));
+    document.querySelectorAll(".panel").forEach((p) => { p.hidden = p.id !== tab.dataset.panel; });
+  }));
+
+  async function optimise(tracks, label) {
+    setStatus(`Optimising ${label}…`);
+    try {
+      const data = await api("/api/optimise", { tracks, recommend: 10 });
+      last = { ...data, label };
+      render();
+      setStatus("");
+      $("results").scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch (err) {
+      setStatus(err.message, true);
+    }
+  }
+
+  // Samples
+  api("/api/samples").then((list) => {
+    const box = $("sample-chips");
+    list.forEach((s) => {
+      const b = document.createElement("button");
+      b.className = "chip";
+      b.textContent = s.name;
+      const n = document.createElement("span");
+      n.className = "n";
+      n.textContent = `${s.count}`;
+      b.appendChild(n);
+      b.addEventListener("click", async () => {
+        try {
+          const p = await api(`/api/samples/${encodeURIComponent(s.id)}`);
+          optimise(p.tracks, `“${s.name}”`);
+        } catch (err) { setStatus(err.message, true); }
+      });
+      box.appendChild(b);
+    });
+  }).catch(() => setStatus("Waking the server up; this can take up to a minute on the free tier. Refresh in a moment.", true));
+
+  // Upload
+  $("csv-file").addEventListener("change", async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = await api("/api/parse-csv", { text });
+      optimise(parsed.tracks, file.name);
+    } catch (err) { setStatus(err.message, true); }
+  });
+
+  // Paste
+  $("paste-go").addEventListener("click", () => {
+    const tracks = $("paste-box").value.split("\n").map((l) => l.trim()).filter(Boolean).map((line) => {
+      const link = line.match(/open\.spotify\.com\/track\/([A-Za-z0-9]+)/) || line.match(/^spotify:track:([A-Za-z0-9]+)$/);
+      if (link) return { id: link[1] };
+      const cut = line.lastIndexOf(" - ");
+      return cut > 0 ? { name: line.slice(0, cut), artist: line.slice(cut + 3) } : { name: line };
+    });
+    if (tracks.length < 2) { setStatus("Add at least two songs.", true); return; }
+    optimise(tracks, "your songs");
+  });
+
+  // Feature toggles
+  document.querySelectorAll("[data-feature]").forEach((b) => b.addEventListener("click", () => {
+    feature = b.dataset.feature;
+    if (last) drawChart();
+  }));
+
+  function render() {
+    const d = last;
+    const steps = d.matched - 1;
+    $("t-smoother").textContent = `${d.smoother_than_original_pct}%`;
+    $("t-smoother-sub").textContent = `${d.smoother_than_random_pct}% smoother than a random order`;
+    $("t-step").textContent = (d.cost.optimised / steps).toFixed(2);
+    $("t-step-sub").textContent = `was ${(d.cost.original / steps).toFixed(2)} in your order`;
+    $("t-matched").textContent = `${d.matched} / ${d.submitted}`;
+    $("t-matched-sub").textContent = d.unmatched.length ? `${d.submitted - d.matched} not in the catalogue or duplicates` : "every song matched";
+    fillList($("list-before"), d.original, d.original_steps);
+    fillList($("list-after"), d.optimised, d.optimised_steps);
+    fillList($("recs"), d.recommendations, null);
+    const um = $("unmatched");
+    um.replaceChildren();
+    d.unmatched.forEach((t) => {
+      const li = document.createElement("li");
+      li.textContent = [t.name, t.artist].filter(Boolean).join(" - ") || t.id || "(empty row)";
+      um.appendChild(li);
+    });
+    $("unmatched-box").hidden = d.unmatched.length === 0;
+    $("unmatched-summary").textContent = `${d.unmatched.length} song(s) not found in the catalogue`;
+    $("results").hidden = false;
+    drawChart();
+  }
+
+  function fillList(ol, songs, steps) {
+    ol.replaceChildren();
+    songs.forEach((s, i) => {
+      const li = document.createElement("li");
+      li.className = "song";
+      const t = document.createElement("div");
+      t.className = "t";
+      const a = document.createElement("a");
+      a.className = "name";
+      a.href = `https://open.spotify.com/track/${encodeURIComponent(s.id)}`;
+      a.target = "_blank";
+      a.rel = "noopener";
+      a.textContent = s.name;
+      a.style.display = "block";
+      a.style.color = "inherit";
+      a.style.textDecoration = "none";
+      const ar = document.createElement("div");
+      ar.className = "artist";
+      ar.textContent = s.artist;
+      t.append(a, ar);
+      const bar = document.createElement("div");
+      bar.className = "bar";
+      bar.title = `energy ${s.energy}`;
+      const fill = document.createElement("span");
+      fill.style.width = `${Math.round(s.energy * 100)}%`;
+      bar.appendChild(fill);
+      li.append(t, bar);
+      ol.appendChild(li);
+      if (steps && i < steps.length && steps[i] > 0.6) {
+        const j = document.createElement("li");
+        j.className = "jump";
+        j.style.counterIncrement = "none";
+        j.textContent = `↕ big jump (${steps[i].toFixed(2)})`;
+        ol.appendChild(j);
+      }
+    });
+  }
+
+  function drawChart() {
+    const d = last;
+    const svg = $("chart");
+    const NS = "http://www.w3.org/2000/svg";
+    const W = 960, H = 310, L = 44, R = 12, T = 12, B = 46;
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    svg.replaceChildren();
+    const names = { energy: "Energy", valence: "Mood (valence)", danceability: "Danceability", tempo: "Tempo (BPM)" };
+    $("chart-title").textContent = `${names[feature]} across the playlist`;
+    const values = [...d.original, ...d.optimised].map((s) => s[feature]);
+    let lo = feature === "tempo" ? Math.floor(Math.min(...values) / 10) * 10 : 0;
+    let hi = feature === "tempo" ? Math.ceil(Math.max(...values) / 10) * 10 : 1;
+    const n = d.original.length;
+    const x = (i) => L + (n === 1 ? 0 : (i / (n - 1)) * (W - L - R));
+    const y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+    const el = (tag, attrs, parent = svg) => {
+      const e = document.createElementNS(NS, tag);
+      Object.entries(attrs).forEach(([k, v]) => e.setAttribute(k, v));
+      parent.appendChild(e);
+      return e;
+    };
+    const style = getComputedStyle(document.documentElement);
+    const c = (v) => style.getPropertyValue(v).trim();
+    for (let k = 0; k <= 4; k++) {
+      const v = lo + (k / 4) * (hi - lo);
+      el("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: c("--grid"), "stroke-width": 1 });
+      const t = el("text", { x: L - 8, y: y(v) + 4, "text-anchor": "end", "font-size": 12, fill: c("--muted") });
+      t.textContent = feature === "tempo" ? Math.round(v) : v.toFixed(2);
+    }
+    const ticks = Math.min(n, 10);
+    for (let k = 0; k < ticks; k++) {
+      const i = Math.round((k / Math.max(ticks - 1, 1)) * (n - 1));
+      const t = el("text", { x: x(i), y: H - B + 18, "text-anchor": "middle", "font-size": 12, fill: c("--muted") });
+      t.textContent = i + 1;
+    }
+    const xl = el("text", { x: (L + W - R) / 2, y: H - 4, "text-anchor": "middle", "font-size": 12, fill: c("--muted") });
+    xl.textContent = "position in playlist";
+    const line = (songs, colour, width) => {
+      const pts = songs.map((s, i) => `${x(i).toFixed(1)},${y(s[feature]).toFixed(1)}`).join(" ");
+      el("polyline", { points: pts, fill: "none", stroke: colour, "stroke-width": width, "stroke-linejoin": "round", "stroke-linecap": "round" });
+    };
+    line(d.original, c("--before"), 2);
+    line(d.optimised, c("--after"), 2.5);
+
+    // Hover: crosshair + tooltip with both songs at that position.
+    const cross = el("line", { y1: T, y2: H - B, stroke: c("--faint"), "stroke-width": 1, visibility: "hidden" });
+    const dotA = el("circle", { r: 4.5, fill: c("--before"), stroke: c("--bg"), "stroke-width": 2, visibility: "hidden" });
+    const dotB = el("circle", { r: 4.5, fill: c("--after"), stroke: c("--bg"), "stroke-width": 2, visibility: "hidden" });
+    const hit = el("rect", { x: L, y: T, width: W - L - R, height: H - T - B, fill: "transparent" });
+    const tip = $("tip");
+    const fmt = (v) => feature === "tempo" ? Math.round(v) : v.toFixed(2);
+    hit.addEventListener("mousemove", (ev) => {
+      const box = svg.getBoundingClientRect();
+      const px = ((ev.clientX - box.left) / box.width) * W;
+      const i = Math.max(0, Math.min(n - 1, Math.round(((px - L) / (W - L - R)) * (n - 1))));
+      const a = d.original[i], b = d.optimised[i];
+      [cross, dotA, dotB].forEach((e) => e.setAttribute("visibility", "visible"));
+      cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i));
+      dotA.setAttribute("cx", x(i)); dotA.setAttribute("cy", y(a[feature]));
+      dotB.setAttribute("cx", x(i)); dotB.setAttribute("cy", y(b[feature]));
+      tip.replaceChildren();
+      const head = document.createElement("div");
+      head.style.fontWeight = "600";
+      head.textContent = `Position ${i + 1}`;
+      const rowFor = (label, s) => {
+        const r = document.createElement("div");
+        r.textContent = `${label}: ${s.name} — ${s.artist} (${fmt(s[feature])})`;
+        return r;
+      };
+      tip.append(head, rowFor("Optimised", b), rowFor("Yours", a));
+      tip.hidden = false;
+      const left = ((x(i) / W) * box.width);
+      tip.style.left = `${Math.min(left + 12, box.width - 290)}px`;
+      tip.style.top = `8px`;
+    });
+    hit.addEventListener("mouseleave", () => {
+      [cross, dotA, dotB].forEach((e) => e.setAttribute("visibility", "hidden"));
+      tip.hidden = true;
+    });
+  }
+
+  // Download
+  $("download").addEventListener("click", () => {
+    if (!last) return;
+    const esc = (v) => `"${String(v).replace(/"/g, '""')}"`;
+    const rows = [["position", "track_uri", "track_name", "artist", "energy", "valence", "tempo"]];
+    last.optimised.forEach((s, i) => rows.push([i + 1, `spotify:track:${s.id}`, s.name, s.artist, s.energy, s.valence, s.tempo]));
+    const blob = new Blob([rows.map((r) => r.map(esc).join(",")).join("\n")], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "optimised_playlist.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+})();
+</script>
+</body>
+</html>
