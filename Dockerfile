@@ -8,6 +8,7 @@ RUN pip install --no-cache-dir -r web/requirements.txt
 COPY CMakeLists.txt ./
 COPY include include
 COPY src src
+COPY bench bench
 COPY web web
 COPY scripts scripts
 RUN ./scripts/download_data.sh
